@@ -16,5 +16,22 @@
   <ol id="results"></ol>
   <script src="../texty.js"></script>
   <script src="tests.js"></script>
+  <script type="module">
+    import { Editor, createEditor, sanitize } from '../texty.mjs';
+
+    const { test, equal, assert } = window.TextyTests;
+
+    test('module entry point shares the editor and sanitizer', () => {
+      equal(Editor, window.Texty.Editor);
+      equal(sanitize('<b>ok</b>'), '<p><strong>ok</strong></p>');
+      const host = document.createElement('div');
+      document.body.append(host);
+      const editor = createEditor(host, { value: '<p>Module</p>' });
+      assert(editor instanceof Editor);
+      equal(editor.getHTML(), '<p>Module</p>');
+      editor.destroy();
+      host.remove();
+    });
+  </script>
 </body>
 </html>

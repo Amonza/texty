@@ -31,10 +31,39 @@
 
   const { assert: check, equal: same, test: run } = window.TextyTests;
 
-  run('sanitizer keeps supported formatting and normalizes aliases', () => {
+  run('sanitizer keeps supported formatting and removes strikethrough', () => {
     same(
-      Texty.sanitize('<p><b>B</b> <i>I</i> <strike>S</strike> <u>U</u></p>'),
-      '<p><strong>B</strong> <em>I</em> <s>S</s> <u>U</u></p>'
+      Texty.sanitize('<p><b>B</b> <i>I</i> <strike>S</strike> <s>X</s> <u>U</u></p>'),
+      '<p><strong>B</strong> <em>I</em> S X <u>U</u></p>'
+    );
+  });
+
+  run('sanitizer preserves bullet and numbered lists', () => {
+    same(
+      Texty.sanitize('<ul class="x"><li>One <strong>bold</strong></li><li>Two</li></ul>'),
+      '<ul><li>One <strong>bold</strong></li><li>Two</li></ul>'
+    );
+    same(
+      Texty.sanitize('<ol><li>First</li><li>Second <em>italic</em></li></ol>'),
+      '<ol><li>First</li><li>Second <em>italic</em></li></ol>'
+    );
+  });
+
+  run('sanitizer preserves nested lists inside list items', () => {
+    same(
+      Texty.sanitize('<ul><li>Parent<ol><li>Child</li></ol></li></ul>'),
+      '<ul><li>Parent<ol><li>Child</li></ol></li></ul>'
+    );
+  });
+
+  run('sanitizer preserves inline spaces and drops block separators', () => {
+    same(
+      Texty.sanitize('<strong>Hello</strong> <em>world</em>'),
+      '<p><strong>Hello</strong> <em>world</em></p>'
+    );
+    same(
+      Texty.sanitize('<ul><li>One</li></ul>\n<ol><li>Two</li></ol>'),
+      '<ul><li>One</li></ul><ol><li>Two</li></ol>'
     );
   });
 
@@ -83,14 +112,15 @@
     host.remove();
   });
 
-  run('toolbar exposes four named toggle buttons', () => {
+  run('toolbar exposes five named controls and no strikethrough', () => {
     const host = document.createElement('div');
     document.body.append(host);
     const editor = Texty.create(host);
     const buttons = [...host.querySelectorAll('.texty__button')];
-    same(buttons.length, 4);
+    same(buttons.length, 5);
     same(buttons.map(button => button.dataset.command).join(','),
-      'bold,italic,underline,strikeThrough');
+      'bold,italic,underline,insertUnorderedList,insertOrderedList');
+    same(host.querySelector('[data-command="strikeThrough"]'), null);
     for (const button of buttons) {
       same(button.type, 'button');
       check(button.getAttribute('aria-label'));
@@ -127,6 +157,28 @@
     same(calls, 1);
     editor.destroy();
     host.remove();
+  });
+
+  run('toolbar toggles bullet and numbered lists', () => {
+    const cases = [
+      ['insertUnorderedList', '<ul><li>Item</li></ul>'],
+      ['insertOrderedList', '<ol><li>Item</li></ol>']
+    ];
+    for (const [command, expected] of cases) {
+      const host = document.createElement('div');
+      document.body.append(host);
+      const editor = Texty.create(host, { value: '<p>Item</p>' });
+      const text = editor.content.querySelector('p').firstChild;
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      const selection = getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      host.querySelector(`[data-command="${command}"]`).click();
+      same(editor.getHTML(), expected);
+      editor.destroy();
+      host.remove();
+    }
   });
 
   run('textarea initializes, synchronizes, and restores on destroy', () => {
@@ -195,6 +247,34 @@
     }
     check(captured, 'Plain-text paste did not invoke insertHTML');
     same(captured.value, '&lt;b&gt;literal&lt;/b&gt;<br>next');
+    editor.destroy();
+    host.remove();
+  });
+
+  run('paste preserves sanitized list structure', () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const editor = Texty.create(host, { value: '<p>Start</p>' });
+    const original = document.execCommand;
+    let captured = null;
+    document.execCommand = (command, ui, value) => {
+      captured = { command, value };
+      return true;
+    };
+    try {
+      const data = new DataTransfer();
+      data.setData('text/html',
+        '<ul class="x"><li>One <strong>bold</strong></li><li>Two</li></ul>');
+      editor.content.dispatchEvent(new ClipboardEvent('paste', {
+        clipboardData: data,
+        bubbles: true,
+        cancelable: true
+      }));
+    } finally {
+      document.execCommand = original;
+    }
+    check(captured, 'List paste did not invoke insertHTML');
+    same(captured.value, '<ul><li>One <strong>bold</strong></li><li>Two</li></ul>');
     editor.destroy();
     host.remove();
   });

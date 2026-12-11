@@ -4,9 +4,10 @@ Texty is a lightweight rich-text editor for web apps. It uses a browser
 `contenteditable` surface, a fixed formatting toolbar, and an allowlist-based
 HTML sanitizer. It has no runtime dependencies, no framework, and no build step.
 
-Version 1 supports **bold, italic, underline, and strikethrough**, plus paragraph
-and line-break preservation. It deliberately leaves out links, lists, headings,
-images, tables, embeds, plugins, collaboration, Markdown, and code highlighting.
+Version 1 supports **bold, italic, underline, bullet lists, and numbered lists**,
+plus paragraph and line-break preservation. It deliberately leaves out links,
+headings, images, tables, embeds, plugins, collaboration, Markdown, and code
+highlighting.
 
 ## Files
 
@@ -113,12 +114,15 @@ Allowed output:
 | `strong` | Bold (`b` is normalized to `strong`) |
 | `em` | Italic (`i` is normalized to `em`) |
 | `u` | Underline |
-| `s` | Strikethrough (`strike` is normalized to `s`) |
+| `ul` | Bullet list |
+| `ol` | Numbered list |
+| `li` | List item |
 
 Unsupported inline wrappers are unwrapped while preserving their text. Headings
-and many block containers become paragraphs; list items become paragraph/line
-boundaries. Scripts, styles, images, forms, media, frames, SVG, MathML, and other
-non-text active content are removed. Unsupported tags do not retain attributes.
+and many block containers become paragraphs. Bullet and numbered lists keep
+their `ul`/`ol`/`li` structure; list attributes are discarded. Scripts, styles,
+images, forms, media, frames, SVG, MathML, and other non-text active content are
+removed. Unsupported tags do not retain attributes.
 
 Pasted HTML is sanitized before insertion. Plain-text paste is escaped and its
 newlines become `<br>` elements. HTML loaded through `value`, `setHTML`, or the
@@ -136,7 +140,8 @@ again on the server before storing or rendering HTML for other users.
 - Toolbar buttons are at least 44 × 44 CSS pixels.
 - Native browser shortcuts remain available: Ctrl/Cmd+B, Ctrl/Cmd+I, Ctrl/Cmd+U,
   Ctrl/Cmd+Z, and Shift+Ctrl/Cmd+Z or Ctrl/Cmd+Y where supported.
-- Strikethrough has no universal native shortcut; use its toolbar button.
+- The bullet-list and numbered-list buttons use the browser's native list
+  commands. Texty does not define its own list shortcuts.
 
 Texty intentionally does not override native selection, clipboard, spellcheck,
 or undo behavior.
@@ -196,15 +201,18 @@ test dependencies.
 
 ## Verification notes
 
-- Automated browser tests: pending final verification pass.
-- Manual formatting/clipboard/form checks: pending final verification pass.
-- Browsers/devices actually tested: pending final verification pass.
+- Automated browser tests: 17 passing in Chrome on Windows.
+- Manual Chrome checks: all five formatting commands, list toggling, real list
+  paste, textarea form submission/reset, and native module loading.
+- Layout: a 375px-wide emulated mobile viewport has no horizontal overflow.
+- Browsers/devices actually tested: Chrome on Windows desktop. Edge, Firefox,
+  Safari, and real mobile devices have not been verified.
 
 Unavailable browsers must not be inferred from Chromium device emulation.
 
 ## V1 non-goals
 
-Links, lists, headings, images, tables, media embeds, plugin APIs,
+Links, headings, images, tables, media embeds, plugin APIs,
 collaboration, Markdown, source-code editing, syntax highlighting, and framework
 wrappers are intentionally excluded. Add them only after the small core is
 verified, rather than turning V1 into a second TinyMCE.

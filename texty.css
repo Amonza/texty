@@ -76,3 +76,19 @@
 .texty__content p:last-child {
   margin-bottom: 0;
 }
+
+.texty__content ul,
+.texty__content ol {
+  margin: 0 0 0.75em;
+  padding-left: 1.5rem;
+}
+
+.texty__content li {
+  margin: 0.25em 0;
+}
+
+.texty__content li > ul,
+.texty__content li > ol {
+  margin-top: 0.25em;
+  margin-bottom: 0;
+}

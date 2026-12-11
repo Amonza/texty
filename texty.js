@@ -11,22 +11,24 @@
     'BUTTON', 'SELECT', 'OPTION', 'LINK', 'META', 'BASE'
   ]);
   const ALIASES = {
-    B: 'STRONG', I: 'EM', STRIKE: 'S', DIV: 'P',
+    B: 'STRONG', I: 'EM', DIV: 'P',
     H1: 'P', H2: 'P', H3: 'P', H4: 'P', H5: 'P', H6: 'P',
-    LI: 'P', BLOCKQUOTE: 'P'
+    BLOCKQUOTE: 'P'
   };
-  const ALLOWED = new Set(['P', 'BR', 'STRONG', 'EM', 'U', 'S']);
+  const ALLOWED = new Set(['P', 'BR', 'STRONG', 'EM', 'U', 'UL', 'OL', 'LI']);
   const COMMANDS = [
     { command: 'bold', label: 'Bold', text: 'B' },
     { command: 'italic', label: 'Italic', text: 'I' },
     { command: 'underline', label: 'Underline', text: 'U' },
-    { command: 'strikeThrough', label: 'Strikethrough', text: 'S' }
+    { command: 'insertUnorderedList', label: 'Bullet list', text: '•' },
+    { command: 'insertOrderedList', label: 'Numbered list', text: '1.' }
   ];
   const BLOCK_LIKE = new Set([
     'ADDRESS', 'ARTICLE', 'ASIDE', 'DD', 'DL', 'DT', 'FIGCAPTION',
-    'FIGURE', 'FOOTER', 'HEADER', 'HR', 'MAIN', 'NAV', 'OL', 'SECTION',
-    'TABLE', 'TBODY', 'TD', 'TFOOT', 'TH', 'THEAD', 'TR', 'UL'
+    'FIGURE', 'FOOTER', 'HEADER', 'HR', 'MAIN', 'NAV', 'SECTION',
+    'TABLE', 'TBODY', 'TD', 'TFOOT', 'TH', 'THEAD', 'TR'
   ]);
+  const TOP_LEVEL_BLOCKS = new Set(['P', 'UL', 'OL']);
 
   function textToHTML(text, doc) {
     const container = doc.createElement('div');
@@ -39,40 +41,115 @@
     template.innerHTML = String(input ?? '');
     const output = doc.createElement('div');
 
-    function copyChildren(source, target, insideBlock = false) {
+    function copyChildren(source, target, inParagraph = false, inList = false, inListItem = false) {
       for (const node of Array.from(source.childNodes)) {
         if (node.nodeType === 3) {
-          target.append(doc.createTextNode(node.data));
+          if (inList && !inListItem) {
+            if (!node.data.trim()) continue;
+            const item = doc.createElement('li');
+            item.append(doc.createTextNode(node.data));
+            target.append(item);
+          } else {
+            target.append(doc.createTextNode(node.data));
+          }
           continue;
         }
         if (node.nodeType !== 1) continue;
 
         const sourceTag = node.tagName;
         if (BLOCKED.has(sourceTag)) continue;
-
         const mappedTag = ALIASES[sourceTag] || sourceTag;
-        if (ALLOWED.has(mappedTag)) {
-          if (mappedTag === 'BR') {
-            target.append(doc.createElement('br'));
-            continue;
-          }
-          if (mappedTag === 'P' && insideBlock) {
+
+        if (mappedTag === 'P') {
+          if (inParagraph) {
             if (target.childNodes.length) target.append(doc.createElement('br'));
-            copyChildren(node, target, true);
-            continue;
+            copyChildren(node, target, true, inList, inListItem);
+          } else if (inList && !inListItem) {
+            const item = doc.createElement('li');
+            const paragraph = doc.createElement('p');
+            copyChildren(node, paragraph, true, false, true);
+            item.append(paragraph);
+            target.append(item);
+          } else {
+            const paragraph = doc.createElement('p');
+            copyChildren(node, paragraph, true, inList, inListItem);
+            target.append(paragraph);
           }
-          const clean = doc.createElement(mappedTag.toLowerCase());
-          copyChildren(node, clean, mappedTag === 'P');
-          target.append(clean);
           continue;
         }
 
-        if (BLOCK_LIKE.has(sourceTag) && !insideBlock) {
-          const paragraph = doc.createElement('p');
-          copyChildren(node, paragraph, true);
-          if (paragraph.childNodes.length) target.append(paragraph);
+        if (mappedTag === 'UL' || mappedTag === 'OL') {
+          if (inParagraph) {
+            if (target.childNodes.length) target.append(doc.createElement('br'));
+            copyChildren(node, target, true, false, inListItem);
+          } else if (inList && !inListItem) {
+            const item = doc.createElement('li');
+            const list = doc.createElement(mappedTag.toLowerCase());
+            copyChildren(node, list, false, true, false);
+            item.append(list);
+            target.append(item);
+          } else {
+            const list = doc.createElement(mappedTag.toLowerCase());
+            copyChildren(node, list, false, true, false);
+            target.append(list);
+          }
+          continue;
+        }
+
+        if (mappedTag === 'LI') {
+          if (inList) {
+            const item = doc.createElement('li');
+            copyChildren(node, item, false, false, true);
+            target.append(item);
+          } else if (inParagraph) {
+            if (target.childNodes.length) target.append(doc.createElement('br'));
+            copyChildren(node, target, true, false, inListItem);
+          } else {
+            const paragraph = doc.createElement('p');
+            copyChildren(node, paragraph, true, false, inListItem);
+            target.append(paragraph);
+          }
+          continue;
+        }
+
+        if (mappedTag === 'BR') {
+          if (inList && !inListItem) {
+            const item = doc.createElement('li');
+            item.append(doc.createElement('br'));
+            target.append(item);
+          } else {
+            target.append(doc.createElement('br'));
+          }
+          continue;
+        }
+
+        if (ALLOWED.has(mappedTag)) {
+          const clean = doc.createElement(mappedTag.toLowerCase());
+          if (inList && !inListItem) {
+            const item = doc.createElement('li');
+            copyChildren(node, clean, inParagraph, false, true);
+            item.append(clean);
+            target.append(item);
+          } else {
+            copyChildren(node, clean, inParagraph, inList, inListItem);
+            target.append(clean);
+          }
+          continue;
+        }
+
+        const blockLike = BLOCK_LIKE.has(sourceTag);
+        if (blockLike && !inParagraph) {
+          if (inList && !inListItem) {
+            const item = doc.createElement('li');
+            copyChildren(node, item, false, false, true);
+            target.append(item);
+          } else {
+            const paragraph = doc.createElement('p');
+            copyChildren(node, paragraph, true, inList, inListItem);
+            if (paragraph.childNodes.length) target.append(paragraph);
+          }
         } else {
-          copyChildren(node, target, insideBlock);
+          copyChildren(node, target, inParagraph, inList, inListItem);
         }
       }
     }
@@ -80,17 +157,34 @@
     copyChildren(template.content, output);
 
     // Put top-level inline runs into paragraphs so independent fragments do
-    // not run together. Existing paragraph boundaries are left untouched.
+    // not run together. Lists are already block-level and stay unwrapped.
     if (wrapInline) {
+      const nodes = Array.from(output.childNodes);
       let paragraph = null;
-      for (const node of Array.from(output.childNodes)) {
-        if (node.nodeType === 1 && node.tagName === 'P') {
+      for (let index = 0; index < nodes.length; index += 1) {
+        const node = nodes[index];
+        if (node.nodeType === 1 && node.tagName === 'P' && !node.hasChildNodes()) {
+          node.remove();
+          paragraph = null;
+          continue;
+        }
+        if (node.nodeType === 1 && TOP_LEVEL_BLOCKS.has(node.tagName)) {
           paragraph = null;
           continue;
         }
         if (node.nodeType === 3 && node.data.length === 0) {
           node.remove();
           continue;
+        }
+        if (node.nodeType === 3 && !node.data.trim()) {
+          const previous = nodes[index - 1];
+          const next = nodes[index + 1];
+          const previousIsBlock = previous?.nodeType === 1 && TOP_LEVEL_BLOCKS.has(previous.tagName);
+          const nextIsBlock = next?.nodeType === 1 && TOP_LEVEL_BLOCKS.has(next.tagName);
+          if (!previous || !next || previousIsBlock || nextIsBlock) {
+            node.remove();
+            continue;
+          }
         }
         if (!paragraph) {
           paragraph = doc.createElement('p');

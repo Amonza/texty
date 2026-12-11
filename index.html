@@ -60,7 +60,8 @@
   <script>
     const output = document.querySelector('#output');
     const editor = Texty.create('#editor', {
-      value: '<p>Hello <strong>world</strong>. Try the formatting buttons.</p>',
+      value: '<p>Hello <strong>world</strong>. Try the formatting buttons.</p>' +
+        '<ul><li>Bullet list item</li></ul>',
       onChange(html) {
         output.value = html;
       }
@@ -69,7 +70,10 @@
     output.value = editor.getHTML();
 
     document.querySelector('#sample').addEventListener('click', () => {
-      editor.setHTML('<p><em>Italic</em>, <u>underline</u>, and <s>strikethrough</s>.</p>');
+      editor.setHTML(
+        '<p><em>Italic</em> and <u>underline</u>.</p>' +
+        '<ol><li>First numbered item</li><li>Second numbered item</li></ol>'
+      );
       output.value = editor.getHTML();
     });
 
