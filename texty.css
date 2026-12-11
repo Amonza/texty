@@ -1,0 +1,78 @@
+.texty {
+  --texty-font: inherit;
+  --texty-color: #1f2933;
+  --texty-bg: #fff;
+  --texty-border: #c7cdd4;
+  --texty-radius: 6px;
+  --texty-toolbar-bg: #f5f7fa;
+  --texty-button-hover-bg: #e7ebef;
+  --texty-button-active-bg: #d7dde4;
+  --texty-focus: #2563eb;
+  --texty-padding: 0.75rem;
+  --texty-min-height: 8rem;
+  border: 1px solid var(--texty-border);
+  border-radius: var(--texty-radius);
+  background: var(--texty-bg);
+  color: var(--texty-color);
+  font: var(--texty-font);
+  overflow: hidden;
+}
+
+.texty:focus-within {
+  outline: 2px solid var(--texty-focus);
+  outline-offset: 1px;
+}
+
+.texty__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  padding: 0.375rem;
+  background: var(--texty-toolbar-bg);
+  border-bottom: 1px solid var(--texty-border);
+}
+
+.texty__button {
+  box-sizing: border-box;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.texty__button:hover {
+  background: var(--texty-button-hover-bg);
+}
+
+.texty__button:focus-visible {
+  outline: 2px solid var(--texty-focus);
+  outline-offset: 1px;
+}
+
+.texty__button[aria-pressed="true"] {
+  background: var(--texty-button-active-bg);
+  border-color: var(--texty-border);
+}
+
+.texty__content {
+  box-sizing: border-box;
+  min-height: var(--texty-min-height);
+  padding: var(--texty-padding);
+  outline: none;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+
+.texty__content p {
+  margin: 0 0 0.75em;
+}
+
+.texty__content p:last-child {
+  margin-bottom: 0;
+}
