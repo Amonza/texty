@@ -16,6 +16,12 @@
     LI: 'P', BLOCKQUOTE: 'P'
   };
   const ALLOWED = new Set(['P', 'BR', 'STRONG', 'EM', 'U', 'S']);
+  const COMMANDS = [
+    { command: 'bold', label: 'Bold', text: 'B' },
+    { command: 'italic', label: 'Italic', text: 'I' },
+    { command: 'underline', label: 'Underline', text: 'U' },
+    { command: 'strikeThrough', label: 'Strikethrough', text: 'S' }
+  ];
   const BLOCK_LIKE = new Set([
     'ADDRESS', 'ARTICLE', 'ASIDE', 'DD', 'DL', 'DT', 'FIGCAPTION',
     'FIGURE', 'FOOTER', 'HEADER', 'HR', 'MAIN', 'NAV', 'OL', 'SECTION',
@@ -131,6 +137,7 @@
       this.content.setAttribute('aria-label', this.options.ariaLabel);
       this.content.spellcheck = true;
 
+      if (this.options.toolbar !== false) this.createToolbar();
       this.root.append(this.content);
       this.host.append(this.root);
 
@@ -183,7 +190,46 @@
       if (typeof this.options.onChange === 'function') this.options.onChange(html);
     }
 
-    updateToolbar() {}
+    createToolbar() {
+      this.toolbar = document.createElement('div');
+      this.toolbar.className = 'texty__toolbar';
+      this.toolbar.setAttribute('role', 'toolbar');
+      this.toolbar.setAttribute('aria-label', 'Text formatting');
+      this.buttons = new Map();
+
+      for (const item of COMMANDS) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'texty__button';
+        button.dataset.command = item.command;
+        button.textContent = item.text;
+        button.title = item.label;
+        button.setAttribute('aria-label', item.label);
+        button.setAttribute('aria-pressed', 'false');
+        button.addEventListener('pointerdown', event => event.preventDefault());
+        button.addEventListener('click', () => {
+          this.content.focus();
+          document.execCommand('styleWithCSS', false, false);
+          document.execCommand(item.command, false, null);
+          this.updateToolbar();
+        });
+        this.buttons.set(item.command, button);
+        this.toolbar.append(button);
+      }
+
+      this.root.append(this.toolbar);
+    }
+
+    updateToolbar() {
+      if (!this.buttons) return;
+      const selection = document.getSelection();
+      if (!selection || !selection.anchorNode || !this.content.contains(selection.anchorNode)) return;
+      for (const [command, button] of this.buttons) {
+        let active = false;
+        try { active = document.queryCommandState(command); } catch (_) {}
+        button.setAttribute('aria-pressed', String(active));
+      }
+    }
 
     destroy() {
       document.removeEventListener('selectionchange', this.handleSelection);

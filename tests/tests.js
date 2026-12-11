@@ -83,6 +83,52 @@
     host.remove();
   });
 
+  run('toolbar exposes four named toggle buttons', () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const editor = Texty.create(host);
+    const buttons = [...host.querySelectorAll('.texty__button')];
+    same(buttons.length, 4);
+    same(buttons.map(button => button.dataset.command).join(','),
+      'bold,italic,underline,strikeThrough');
+    for (const button of buttons) {
+      same(button.type, 'button');
+      check(button.getAttribute('aria-label'));
+      check(button.hasAttribute('aria-pressed'));
+    }
+    editor.destroy();
+    host.remove();
+  });
+
+  run('toolbar can be disabled', () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const editor = Texty.create(host, { toolbar: false });
+    same(host.querySelector('.texty__toolbar'), null);
+    editor.destroy();
+    host.remove();
+  });
+
+  run('toolbar formats a selection and emits one change', () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const editor = Texty.create(host, { value: '<p>Hello world</p>' });
+    let calls = 0;
+    editor.onChange(() => { calls += 1; });
+    const text = editor.content.querySelector('p').firstChild;
+    const range = document.createRange();
+    range.setStart(text, 6);
+    range.setEnd(text, 11);
+    const selection = getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    host.querySelector('[data-command="bold"]').click();
+    same(editor.getHTML(), '<p>Hello <strong>world</strong></p>');
+    same(calls, 1);
+    editor.destroy();
+    host.remove();
+  });
+
   window.addEventListener('load', () => {
     document.querySelector('#summary').textContent =
       failures ? `${failures} failure(s)` : 'All tests passed';
