@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Texty textarea/form example</title>
+  <link rel="stylesheet" href="../texty.css">
+  <style>
+    body {
+      max-width: 52rem;
+      margin: 0 auto;
+      padding: 2rem 1rem;
+      color: #1f2933;
+      font: 16px/1.5 system-ui, sans-serif;
+    }
+    form { margin: 1.5rem 0; }
+    .actions { display: flex; gap: 0.5rem; margin-top: 0.75rem; }
+    .actions button {
+      min-height: 2.75rem;
+      padding: 0.5rem 0.9rem;
+      border: 1px solid #c7cdd4;
+      border-radius: 6px;
+      background: #f5f7fa;
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+    }
+    pre {
+      box-sizing: border-box;
+      min-height: 4rem;
+      padding: 0.75rem;
+      border: 1px solid #c7cdd4;
+      border-radius: 6px;
+      background: #f5f7fa;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Textarea/form integration</h1>
+    <p>The textarea is hidden and kept synchronized. The form submits its HTML value.</p>
+
+    <form id="demo-form">
+      <textarea id="body" name="body"><p>Edit <strong>this</strong>.</p></textarea>
+      <div class="actions">
+        <button type="submit">Submit</button>
+        <button type="reset">Reset</button>
+      </div>
+    </form>
+
+    <h2>Submitted value</h2>
+    <pre id="submitted">Not submitted yet.</pre>
+
+    <p><a href="../index.html">Back to the basic demo</a></p>
+  </main>
+
+  <script src="../texty.js"></script>
+  <script>
+    Texty.create('#body', {
+      onChange() {
+        document.querySelector('#submitted').textContent = 'Not submitted yet.';
+      }
+    });
+
+    document.querySelector('#demo-form').addEventListener('submit', event => {
+      event.preventDefault();
+      document.querySelector('#submitted').textContent =
+        new FormData(event.currentTarget).get('body');
+    });
+  </script>
+</body>
+</html>

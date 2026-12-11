@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Texty — lightweight rich-text editor</title>
+  <link rel="stylesheet" href="texty.css">
+  <style>
+    body {
+      max-width: 52rem;
+      margin: 0 auto;
+      padding: 2rem 1rem;
+      color: #1f2933;
+      background: #fff;
+      font: 16px/1.5 system-ui, sans-serif;
+    }
+    h1 { margin-bottom: 0.25rem; }
+    .lead { margin-top: 0; color: #52606d; }
+    #output {
+      box-sizing: border-box;
+      width: 100%;
+      min-height: 10rem;
+      margin-top: 0.5rem;
+      padding: 0.75rem;
+      border: 1px solid #c7cdd4;
+      border-radius: 6px;
+      font: 14px/1.5 ui-monospace, monospace;
+    }
+    .actions { display: flex; gap: 0.5rem; margin-top: 0.75rem; }
+    .actions button {
+      min-height: 2.75rem;
+      padding: 0.5rem 0.9rem;
+      border: 1px solid #c7cdd4;
+      border-radius: 6px;
+      background: #f5f7fa;
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Texty</h1>
+    <p class="lead">A dependency-free rich-text editor with a small, sanitized HTML surface.</p>
+
+    <div id="editor"></div>
+
+    <h2>HTML output</h2>
+    <label for="output">Sanitized HTML from <code>getHTML()</code></label>
+    <textarea id="output" readonly spellcheck="false"></textarea>
+
+    <div class="actions">
+      <button type="button" id="sample">Load sample</button>
+      <button type="button" id="clear">Clear</button>
+    </div>
+  </main>
+
+  <script src="texty.js"></script>
+  <script>
+    const output = document.querySelector('#output');
+    const editor = Texty.create('#editor', {
+      value: '<p>Hello <strong>world</strong>. Try the formatting buttons.</p>',
+      onChange(html) {
+        output.value = html;
+      }
+    });
+
+    output.value = editor.getHTML();
+
+    document.querySelector('#sample').addEventListener('click', () => {
+      editor.setHTML('<p><em>Italic</em>, <u>underline</u>, and <s>strikethrough</s>.</p>');
+      output.value = editor.getHTML();
+    });
+
+    document.querySelector('#clear').addEventListener('click', () => {
+      editor.setHTML('');
+      output.value = editor.getHTML();
+      editor.focus();
+    });
+  </script>
+</body>
+</html>
