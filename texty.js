@@ -34,7 +34,7 @@
     return container.innerHTML.replace(/\r\n|\r|\n/g, '<br>');
   }
 
-  function sanitize(input, doc = document) {
+  function sanitizeHTML(input, doc, wrapInline) {
     const template = doc.createElement('template');
     template.innerHTML = String(input ?? '');
     const output = doc.createElement('div');
@@ -81,24 +81,34 @@
 
     // Put top-level inline runs into paragraphs so independent fragments do
     // not run together. Existing paragraph boundaries are left untouched.
-    let paragraph = null;
-    for (const node of Array.from(output.childNodes)) {
-      if (node.nodeType === 1 && node.tagName === 'P') {
-        paragraph = null;
-        continue;
+    if (wrapInline) {
+      let paragraph = null;
+      for (const node of Array.from(output.childNodes)) {
+        if (node.nodeType === 1 && node.tagName === 'P') {
+          paragraph = null;
+          continue;
+        }
+        if (node.nodeType === 3 && node.data.length === 0) {
+          node.remove();
+          continue;
+        }
+        if (!paragraph) {
+          paragraph = doc.createElement('p');
+          output.insertBefore(paragraph, node);
+        }
+        paragraph.append(node);
       }
-      if (node.nodeType === 3 && node.data.length === 0) {
-        node.remove();
-        continue;
-      }
-      if (!paragraph) {
-        paragraph = doc.createElement('p');
-        output.insertBefore(paragraph, node);
-      }
-      paragraph.append(node);
     }
 
     return output.innerHTML;
+  }
+
+  function sanitize(input, doc = document) {
+    return sanitizeHTML(input, doc, true);
+  }
+
+  function sanitizeFragment(input, doc = document) {
+    return sanitizeHTML(input, doc, false);
   }
 
   class Editor {
@@ -143,7 +153,19 @@
 
       this.handleInput = () => this.emitChange();
       this.handleSelection = () => this.updateToolbar();
+      this.handlePaste = event => {
+        event.preventDefault();
+        const clipboard = event.clipboardData;
+        const html = clipboard?.getData('text/html');
+        const text = clipboard?.getData('text/plain') || '';
+        const clean = html
+          ? sanitizeFragment(html, this.content.ownerDocument)
+          : textToHTML(text, this.content.ownerDocument);
+        if (!clean) return;
+        document.execCommand('insertHTML', false, clean);
+      };
       this.content.addEventListener('input', this.handleInput);
+      this.content.addEventListener('paste', this.handlePaste);
       document.addEventListener('selectionchange', this.handleSelection);
 
       this.setHTML(this.options.value ?? this.initialValue);
@@ -234,6 +256,7 @@
     destroy() {
       document.removeEventListener('selectionchange', this.handleSelection);
       this.content.removeEventListener('input', this.handleInput);
+      this.content.removeEventListener('paste', this.handlePaste);
       if (this.textarea?.form && this.handleReset) {
         this.textarea.form.removeEventListener('reset', this.handleReset);
       }

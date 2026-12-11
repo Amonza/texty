@@ -129,6 +129,76 @@
     host.remove();
   });
 
+  run('textarea initializes, synchronizes, and restores on destroy', () => {
+    const textarea = document.createElement('textarea');
+    textarea.value = '<p><em>Initial</em></p>';
+    document.body.append(textarea);
+    const editor = Texty.create(textarea);
+    same(editor.getHTML(), '<p><em>Initial</em></p>');
+    editor.setHTML('<p><u>Updated</u></p>');
+    same(textarea.value, '<p><u>Updated</u></p>');
+    editor.destroy();
+    same(textarea.hidden, false);
+    textarea.remove();
+  });
+
+  run('paste inserts only sanitized fragment HTML', () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const editor = Texty.create(host, { value: '<p>Start</p>' });
+    const original = document.execCommand;
+    let captured = null;
+    document.execCommand = (command, ui, value) => {
+      captured = { command, value };
+      return true;
+    };
+    try {
+      const data = new DataTransfer();
+      data.setData('text/html',
+        '<p><strong>Bold</strong><script>alert(1)</script>' +
+        '<span style="color:red"> text</span></p>');
+      editor.content.dispatchEvent(new ClipboardEvent('paste', {
+        clipboardData: data,
+        bubbles: true,
+        cancelable: true
+      }));
+    } finally {
+      document.execCommand = original;
+    }
+    check(captured, 'Paste did not invoke insertHTML');
+    same(captured.command, 'insertHTML');
+    same(captured.value, '<p><strong>Bold</strong> text</p>');
+    editor.destroy();
+    host.remove();
+  });
+
+  run('plain-text paste escapes markup and preserves line breaks', () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const editor = Texty.create(host, { value: '<p>Start</p>' });
+    const original = document.execCommand;
+    let captured = null;
+    document.execCommand = (command, ui, value) => {
+      captured = { command, value };
+      return true;
+    };
+    try {
+      const data = new DataTransfer();
+      data.setData('text/plain', '<b>literal</b>\nnext');
+      editor.content.dispatchEvent(new ClipboardEvent('paste', {
+        clipboardData: data,
+        bubbles: true,
+        cancelable: true
+      }));
+    } finally {
+      document.execCommand = original;
+    }
+    check(captured, 'Plain-text paste did not invoke insertHTML');
+    same(captured.value, '&lt;b&gt;literal&lt;/b&gt;<br>next');
+    editor.destroy();
+    host.remove();
+  });
+
   window.addEventListener('load', () => {
     document.querySelector('#summary').textContent =
       failures ? `${failures} failure(s)` : 'All tests passed';
