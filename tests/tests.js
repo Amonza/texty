@@ -54,6 +54,35 @@
     );
   });
 
+  run('create mounts an accessible editable region', () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const editor = Texty.create(host, { value: '<p>Hello</p>' });
+    const editable = host.querySelector('[contenteditable="true"]');
+    check(editable, 'Missing contenteditable region');
+    same(editable.getAttribute('role'), 'textbox');
+    same(editable.getAttribute('aria-multiline'), 'true');
+    same(editor.getHTML(), '<p>Hello</p>');
+    same(editor.getText(), 'Hello');
+    editor.destroy();
+    host.remove();
+  });
+
+  run('setHTML sanitizes input and onChange unsubscribes', () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const editor = Texty.create(host);
+    let calls = 0;
+    const stop = editor.onChange(() => { calls += 1; });
+    editor.setHTML('<p onclick="bad()"><strong>Safe</strong></p>');
+    same(editor.getHTML(), '<p><strong>Safe</strong></p>');
+    stop();
+    editor.setHTML('<p>Again</p>');
+    same(calls, 0);
+    editor.destroy();
+    host.remove();
+  });
+
   window.addEventListener('load', () => {
     document.querySelector('#summary').textContent =
       failures ? `${failures} failure(s)` : 'All tests passed';

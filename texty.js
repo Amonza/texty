@@ -95,5 +95,120 @@
     return output.innerHTML;
   }
 
-  return { sanitize, textToHTML };
+  class Editor {
+    constructor(target, options = {}) {
+      const host = typeof target === 'string'
+        ? document.querySelector(target)
+        : target;
+      if (!host) throw new Error('Texty: target not found');
+
+      this.options = {
+        toolbar: true,
+        ariaLabel: 'Rich text editor',
+        ...options
+      };
+      this.listeners = new Set();
+      this.textarea = host.tagName === 'TEXTAREA' ? host : null;
+      this.initialValue = this.textarea ? this.textarea.value : host.innerHTML;
+      this.host = this.textarea ? document.createElement('div') : host;
+
+      if (this.textarea) {
+        this.textarea.parentNode.insertBefore(this.host, this.textarea);
+        this.textarea.hidden = true;
+        this.textarea.setAttribute('aria-hidden', 'true');
+      } else {
+        host.replaceChildren();
+      }
+
+      this.root = document.createElement('div');
+      this.root.className = 'texty';
+
+      this.content = document.createElement('div');
+      this.content.className = 'texty__content';
+      this.content.contentEditable = 'true';
+      this.content.setAttribute('role', 'textbox');
+      this.content.setAttribute('aria-multiline', 'true');
+      this.content.setAttribute('aria-label', this.options.ariaLabel);
+      this.content.spellcheck = true;
+
+      this.root.append(this.content);
+      this.host.append(this.root);
+
+      this.handleInput = () => this.emitChange();
+      this.handleSelection = () => this.updateToolbar();
+      this.content.addEventListener('input', this.handleInput);
+      document.addEventListener('selectionchange', this.handleSelection);
+
+      this.setHTML(this.options.value ?? this.initialValue);
+
+      if (this.textarea?.form) {
+        this.handleReset = () => queueMicrotask(() => {
+          if (this.root.isConnected) this.setHTML(this.textarea.defaultValue);
+        });
+        this.textarea.form.addEventListener('reset', this.handleReset);
+      }
+    }
+
+    getHTML() {
+      return sanitize(this.content.innerHTML, this.content.ownerDocument);
+    }
+
+    getText() {
+      return this.content.innerText;
+    }
+
+    setHTML(html) {
+      this.content.innerHTML = sanitize(html, this.content.ownerDocument);
+      this.syncTextarea();
+    }
+
+    focus() {
+      this.content.focus();
+    }
+
+    onChange(fn) {
+      if (typeof fn !== 'function') throw new TypeError('Texty: onChange expects a function');
+      this.listeners.add(fn);
+      return () => this.listeners.delete(fn);
+    }
+
+    syncTextarea() {
+      if (this.textarea) this.textarea.value = this.getHTML();
+    }
+
+    emitChange() {
+      const html = this.getHTML();
+      this.syncTextarea();
+      for (const listener of Array.from(this.listeners)) listener(html);
+      if (typeof this.options.onChange === 'function') this.options.onChange(html);
+    }
+
+    updateToolbar() {}
+
+    destroy() {
+      document.removeEventListener('selectionchange', this.handleSelection);
+      this.content.removeEventListener('input', this.handleInput);
+      if (this.textarea?.form && this.handleReset) {
+        this.textarea.form.removeEventListener('reset', this.handleReset);
+      }
+      if (this.textarea) this.syncTextarea();
+      const html = this.getHTML();
+      this.root.remove();
+      if (this.textarea) {
+        this.textarea.hidden = false;
+        this.textarea.removeAttribute('aria-hidden');
+        this.host.remove();
+      } else {
+        this.host.innerHTML = html;
+      }
+      this.listeners.clear();
+    }
+  }
+
+  return {
+    Editor,
+    create: (target, options) => new Editor(target, options),
+    sanitize,
+    textToHTML
+  };
 });
