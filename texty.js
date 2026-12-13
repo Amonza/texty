@@ -71,6 +71,48 @@
     'TABLE', 'TBODY', 'TD', 'TFOOT', 'TH', 'THEAD', 'TR'
   ]);
   const TOP_LEVEL_BLOCKS = new Set(['P', 'UL', 'OL']);
+  // Table wrappers carry no text of their own: their rows become paragraphs.
+  const TABLE_WRAPPERS = new Set(['TABLE', 'THEAD', 'TBODY', 'TFOOT']);
+  // Generic containers. Browsers wrap new lines in <div> (Chrome puts a list
+  // created on such a line inside one), so a container that holds blocks is
+  // unwrapped rather than turned into a paragraph, which would flatten them.
+  const CONTAINERS = new Set([
+    'DIV', 'BLOCKQUOTE', 'SECTION', 'ARTICLE', 'MAIN', 'HEADER', 'FOOTER',
+    'ASIDE', 'NAV', 'FIGURE', 'ADDRESS'
+  ]);
+  const BLOCK_CHILDREN = new Set([
+    'P', 'UL', 'OL', 'LI', 'PRE', 'HR', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6',
+    ...CONTAINERS, ...TABLE_WRAPPERS
+  ]);
+  // Elements whose loss changes nothing a reader sees once the editor's
+  // allowed formatting is kept: aliases and plain wrappers.
+  const NEUTRAL = new Set(['B', 'I', 'DIV', 'SPAN', 'FONT']);
+
+  function hasBlockChild(node) {
+    for (const child of node.children) {
+      if (BLOCK_CHILDREN.has(child.tagName)) return true;
+    }
+    return false;
+  }
+
+  function endsWithSpace(node) {
+    const text = node.textContent;
+    return !text || /\s$/.test(text);
+  }
+
+  // Tag names (lower case) in html that the sanitizer would drop or turn
+  // into something else: links, tables, headings, rules, images and so on.
+  function findUnsupported(input, doc = document) {
+    const template = doc.createElement('template');
+    template.innerHTML = String(input ?? '');
+    const found = new Set();
+    for (const element of template.content.querySelectorAll('*')) {
+      const tag = element.tagName;
+      if (ALLOWED.has(tag) || NEUTRAL.has(tag) || tag.includes(':')) continue;
+      found.add(tag.toLowerCase());
+    }
+    return [...found];
+  }
 
   function textToHTML(text, doc) {
     const container = doc.createElement('div');
@@ -113,6 +155,13 @@
 
         const sourceTag = node.tagName;
         if (BLOCKED.has(sourceTag)) continue;
+
+        if (!inParagraph && (TABLE_WRAPPERS.has(sourceTag) ||
+            (CONTAINERS.has(sourceTag) && hasBlockChild(node)))) {
+          copyChildren(node, target, false, inList, inListItem);
+          continue;
+        }
+
         const mappedTag = ALIASES[sourceTag] || sourceTag;
 
         if (mappedTag === 'P') {
@@ -200,6 +249,13 @@
             if (paragraph.childNodes.length) target.append(paragraph);
           }
         } else {
+          // A block flattened into a paragraph (table cells into their row)
+          // keeps a gap from the text before it, so words do not run together.
+          if (blockLike && !endsWithSpace(target)) {
+            target.append(sourceTag === 'TD' || sourceTag === 'TH'
+              ? doc.createTextNode(' ')
+              : doc.createElement('br'));
+          }
           copyChildren(node, target, inParagraph, inList, inListItem);
         }
       }
@@ -334,13 +390,30 @@
       document.addEventListener('keydown', this.handleDocumentKeydown);
       this.root.addEventListener('focusout', this.handleFocusOut);
 
-      this.setHTML(this.options.value ?? this.initialValue);
+      // HTML the sanitizer would change (a link, a table) is reported here so
+      // the host can warn or keep the field read-only. Until the first edit
+      // the textarea keeps its original value, so loading a stored value and
+      // submitting it unchanged does not lose anything.
+      const startValue = this.options.value ?? this.initialValue;
+      this.unsupported = findUnsupported(startValue, document);
+      this.dirty = false;
+      if (this.options.value !== undefined && this.options.value !== null) {
+        this.setHTML(startValue);
+      } else {
+        this.render(startValue);
+      }
 
       if (this.textarea?.form) {
         this.handleReset = () => queueMicrotask(() => {
-          if (this.root.isConnected) this.setHTML(this.textarea.defaultValue);
+          if (!this.root.isConnected) return;
+          this.dirty = false;
+          this.render(this.textarea.defaultValue);
         });
+        this.handleSubmit = () => {
+          if (this.dirty) this.syncTextarea();
+        };
         this.textarea.form.addEventListener('reset', this.handleReset);
+        this.textarea.form.addEventListener('submit', this.handleSubmit);
       }
     }
 
@@ -353,8 +426,13 @@
     }
 
     setHTML(html) {
-      this.content.innerHTML = sanitize(html, this.content.ownerDocument);
+      this.render(html);
+      this.dirty = true;
       this.syncTextarea();
+    }
+
+    render(html) {
+      this.content.innerHTML = sanitize(html, this.content.ownerDocument);
     }
 
     focus() {
@@ -372,6 +450,7 @@
     }
 
     emitChange() {
+      this.dirty = true;
       const html = this.getHTML();
       this.syncTextarea();
       for (const listener of Array.from(this.listeners)) listener(html);
@@ -588,8 +667,9 @@
       this.root.removeEventListener('focusout', this.handleFocusOut);
       if (this.textarea?.form && this.handleReset) {
         this.textarea.form.removeEventListener('reset', this.handleReset);
+        this.textarea.form.removeEventListener('submit', this.handleSubmit);
       }
-      if (this.textarea) this.syncTextarea();
+      if (this.textarea && this.dirty) this.syncTextarea();
       const html = this.getHTML();
       this.root.remove();
       if (this.textarea) {
@@ -608,6 +688,7 @@
     Editor,
     create: (target, options) => new Editor(target, options),
     sanitize,
+    findUnsupported,
     textToHTML
   };
 });

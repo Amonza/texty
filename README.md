@@ -70,8 +70,16 @@ form submits that value normally.
 </script>
 ```
 
-When the editor is destroyed, the textarea is shown again with its latest HTML.
-Form reset restores the textarea's default value and synchronizes the editor.
+The textarea keeps its original value until the first edit. Texty only writes
+its sanitized HTML back once the content changes (and again on the form's
+`submit`), so loading a stored value that uses markup Texty does not support
+(a link, a table) and submitting it unchanged loses nothing. The editor still
+*shows* the sanitized version; check `editor.unsupported` (below) to warn the
+user or keep such a field read-only.
+
+When the editor is destroyed, the textarea is shown again with its latest HTML
+(its original value if it was never edited). Form reset restores the textarea's
+default value and the editor's display, and clears the edited state.
 
 ## Options
 
@@ -95,9 +103,13 @@ from `editor.onChange(fn)` removes that listener.
 | `focus()` | Focus the editable region. |
 | `onChange(fn)` | Subscribe to sanitized HTML changes; returns an unsubscribe function. |
 | `destroy()` | Remove editor UI/listeners and restore the original textarea/container. |
+| `unsupported` | Property: lower-case tag names in the initial HTML that the sanitizer drops or converts, e.g. `['a', 'table', 'tr', 'td']`. Empty when nothing would be lost. |
 
 `Texty.sanitize(html)` and the module-exported `sanitize(html)` expose the same
-allowlist sanitizer for host-application use.
+allowlist sanitizer for host-application use. `Texty.findUnsupported(html)`
+(module export `findUnsupported`) returns the same list as `unsupported` for any
+HTML. Plain wrappers (`span`, `font`, `div`), the `b`/`i` aliases and namespaced
+Word tags such as `o:p` are not reported.
 
 ## Sanitization model
 
@@ -121,7 +133,11 @@ Allowed output:
 | `li` | List item |
 
 Unsupported inline wrappers are unwrapped while preserving their text. Headings
-and many block containers become paragraphs. Bullet and numbered lists keep
+and many block containers become paragraphs. A container (`div`, `blockquote`,
+`section` and similar) that holds blocks such as paragraphs or lists is
+unwrapped instead, so its lists survive; this matters because browsers wrap a
+new line in a `div`, and Chrome puts a list started on that line inside it.
+Table rows become paragraphs, with a space between cells. Bullet and numbered lists keep
 their `ul`/`ol`/`li` structure; list attributes are discarded except for the
 validated `list-style-type` declaration. Scripts, styles, images, forms, media,
 frames, SVG, MathML, and other non-text active content are removed. Unsupported
@@ -239,7 +255,10 @@ test dependencies.
 
 ## Verification notes
 
-- Automated browser tests: 21 passing in Chrome on Windows.
+- Automated browser tests: 27 passing in Chrome on Windows.
+- Manual Chrome check: typing a line, pressing Enter and starting a numbered
+  list submits the list (Chrome wraps it in a `div`); a stored link, heading
+  and table in a textarea are left unchanged when the form is submitted unedited.
 - Manual Chrome checks: all five formatting commands, list toggling, list-style
   menus (including style reset and type conversion), real list paste, textarea
   form submission/reset, and native module loading.

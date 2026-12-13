@@ -102,6 +102,50 @@
     );
   });
 
+  run('sanitizer keeps lists that a browser wrapped in a div', () => {
+    same(
+      Texty.sanitize('Pump seized<div><ol><li>Replaced seal</li><li><b>Tested OK</b></li></ol></div>'),
+      '<p>Pump seized</p><ol><li>Replaced seal</li><li><strong>Tested OK</strong></li></ol>'
+    );
+    same(Texty.sanitize('<div><ul><li>x</li></ul></div>'), '<ul><li>x</li></ul>');
+    same(
+      Texty.sanitize('<div>Intro<div><ul><li>x</li></ul></div>After</div>'),
+      '<p>Intro</p><ul><li>x</li></ul><p>After</p>'
+    );
+    same(
+      Texty.sanitize('<blockquote><p>Quoted</p><ol><li>y</li></ol></blockquote>'),
+      '<p>Quoted</p><ol><li>y</li></ol>'
+    );
+    same(
+      Texty.sanitize('<ul><li>Parent<div><ol><li>Child</li></ol></div></li></ul>'),
+      '<ul><li>Parent<ol><li>Child</li></ol></li></ul>'
+    );
+  });
+
+  run('sanitizer still turns plain divs into paragraphs', () => {
+    same(Texty.sanitize('One<div>Two</div><div>Three</div>'), '<p>One</p><p>Two</p><p>Three</p>');
+  });
+
+  run('sanitizer separates table cells and rows', () => {
+    same(
+      Texty.sanitize('<table><tr><td>Pump</td><td>$40</td></tr><tr><td>Seal</td><td>$5</td></tr></table>'),
+      '<p>Pump $40</p><p>Seal $5</p>'
+    );
+    const formatted = Texty.sanitize('<table>\n<tbody>\n<tr>\n<th>Part</th>\n<th>Cost</th>\n</tr>\n</tbody>\n</table>');
+    check(/^<p>\s*Part\s+Cost\s*<\/p>$/.test(formatted), `Unexpected: ${formatted}`);
+  });
+
+  run('findUnsupported names what the sanitizer would lose', () => {
+    same(
+      Texty.findUnsupported('<p><a href="https://x">a</a></p><table><tr><td>x</td></tr></table><h2>h</h2>').join(','),
+      'a,table,tbody,tr,td,h2'
+    );
+    same(
+      Texty.findUnsupported('<div><span><font>x</font></span><b>y</b><o:p></o:p></div><ul><li>z</li></ul>').length,
+      0
+    );
+  });
+
   run('create mounts an accessible editable region', () => {
     const host = document.createElement('div');
     document.body.append(host);
@@ -291,6 +335,40 @@
     editor.destroy();
     same(textarea.hidden, false);
     textarea.remove();
+  });
+
+  run('textarea keeps its stored value until the first edit', () => {
+    const form = document.createElement('form');
+    const textarea = document.createElement('textarea');
+    const stored = '<p>See <a href="https://x.example/">manual</a></p><table><tr><td>Pump</td></tr></table>';
+    textarea.value = stored;
+    form.append(textarea);
+    document.body.append(form);
+    const editor = Texty.create(textarea);
+    same(textarea.value, stored, 'Loading rewrote the textarea');
+    same(editor.unsupported.join(','), 'a,table,tbody,tr,td');
+    form.dispatchEvent(new Event('submit', { cancelable: true }));
+    same(textarea.value, stored, 'Submitting without an edit rewrote the textarea');
+    editor.destroy();
+    same(textarea.value, stored, 'Destroying without an edit rewrote the textarea');
+    form.remove();
+  });
+
+  run('textarea syncs after an edit and on submit', () => {
+    const form = document.createElement('form');
+    const textarea = document.createElement('textarea');
+    textarea.value = '<p>Old</p>';
+    form.append(textarea);
+    document.body.append(form);
+    const editor = Texty.create(textarea);
+    editor.content.innerHTML = '<p>Typed</p>';
+    editor.content.dispatchEvent(new Event('input'));
+    same(textarea.value, '<p>Typed</p>');
+    editor.content.innerHTML = '<p>Changed without an input event</p>';
+    form.dispatchEvent(new Event('submit', { cancelable: true }));
+    same(textarea.value, '<p>Changed without an input event</p>');
+    editor.destroy();
+    form.remove();
   });
 
   run('paste inserts only sanitized fragment HTML', () => {
