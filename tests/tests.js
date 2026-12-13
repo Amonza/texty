@@ -38,6 +38,25 @@
     );
   });
 
+  run('sanitizer preserves allowed list style types only', () => {
+    same(
+      Texty.sanitize('<ul style="list-style-type: square; color: red"><li>One</li></ul>'),
+      '<ul style="list-style-type: square;"><li>One</li></ul>'
+    );
+    same(
+      Texty.sanitize('<ol style="list-style-type: lower-roman"><li>One</li></ol>'),
+      '<ol style="list-style-type: lower-roman;"><li>One</li></ol>'
+    );
+    same(
+      Texty.sanitize('<ul style="list-style-type: url(javascript:alert(1))"><li>X</li></ul>'),
+      '<ul><li>X</li></ul>'
+    );
+    same(
+      Texty.sanitize('<ul style="background:url(x)"><li style="list-style-type: square">X</li></ul>'),
+      '<ul><li>X</li></ul>'
+    );
+  });
+
   run('sanitizer preserves bullet and numbered lists', () => {
     same(
       Texty.sanitize('<ul class="x"><li>One <strong>bold</strong></li><li>Two</li></ul>'),
@@ -112,11 +131,11 @@
     host.remove();
   });
 
-  run('toolbar exposes five named controls and no strikethrough', () => {
+  run('toolbar has descriptive list icons and style menus', () => {
     const host = document.createElement('div');
     document.body.append(host);
     const editor = Texty.create(host);
-    const buttons = [...host.querySelectorAll('.texty__button')];
+    const buttons = [...host.querySelectorAll('.texty__button[data-command]')];
     same(buttons.length, 5);
     same(buttons.map(button => button.dataset.command).join(','),
       'bold,italic,underline,insertUnorderedList,insertOrderedList');
@@ -125,6 +144,18 @@
       same(button.type, 'button');
       check(button.getAttribute('aria-label'));
       check(button.hasAttribute('aria-pressed'));
+    }
+    for (const command of ['insertUnorderedList', 'insertOrderedList']) {
+      const button = host.querySelector(`[data-command="${command}"]`);
+      check(button.querySelector('svg'), `${command} must use a descriptive SVG icon`);
+      const toggle = host.querySelector(`[data-menu-for="${command}"]`);
+      check(toggle, `${command} must have a style menu toggle`);
+      same(toggle.getAttribute('aria-haspopup'), 'true');
+      same(toggle.getAttribute('aria-expanded'), 'false');
+      const menu = host.querySelector(`[data-menu="${command}"]`);
+      check(menu, `${command} must have a style menu`);
+      same(menu.hidden, true);
+      check(menu.querySelectorAll('[role="menuitemradio"]').length >= 3);
     }
     editor.destroy();
     host.remove();
@@ -179,6 +210,74 @@
       editor.destroy();
       host.remove();
     }
+  });
+
+  run('list style menu applies bullet and number styles', () => {
+    const cases = [
+      ['insertUnorderedList', 'square', '<ul style="list-style-type: square;"><li>Item</li></ul>'],
+      ['insertOrderedList', 'lower-alpha', '<ol style="list-style-type: lower-alpha;"><li>Item</li></ol>']
+    ];
+    for (const [command, style, expected] of cases) {
+      const host = document.createElement('div');
+      document.body.append(host);
+      const editor = Texty.create(host, { value: '<p>Item</p>' });
+      let calls = 0;
+      editor.onChange(() => { calls += 1; });
+      const text = editor.content.querySelector('p').firstChild;
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      const selection = getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      host.querySelector(`[data-menu-for="${command}"]`).click();
+      same(host.querySelector(`[data-menu-for="${command}"]`).getAttribute('aria-expanded'), 'true');
+      host.querySelector(`[data-menu="${command}"] [data-value="${style}"]`).click();
+      same(editor.getHTML(), expected);
+      same(calls, 1);
+      same(host.querySelector(`[data-menu-for="${command}"]`).getAttribute('aria-expanded'), 'false');
+      editor.destroy();
+      host.remove();
+    }
+  });
+
+  run('list style default removes style without toggling the list off', () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const editor = Texty.create(host, {
+      value: '<ul style="list-style-type: circle;"><li>Item</li></ul>'
+    });
+    const text = editor.content.querySelector('li').firstChild;
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    const selection = getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    host.querySelector('[data-menu-for="insertUnorderedList"]').click();
+    same(host.querySelector('[data-menu="insertUnorderedList"] [data-value="circle"]')
+      .getAttribute('aria-checked'), 'true');
+    host.querySelector('[data-menu="insertUnorderedList"] [data-value=""]').click();
+    same(editor.getHTML(), '<ul><li>Item</li></ul>');
+    editor.destroy();
+    host.remove();
+  });
+
+  run('list style menu converts between list types', () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const editor = Texty.create(host, {
+      value: '<ol style="list-style-type: lower-roman;"><li>Item</li></ol>'
+    });
+    const text = editor.content.querySelector('li').firstChild;
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    const selection = getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    host.querySelector('[data-menu-for="insertUnorderedList"]').click();
+    host.querySelector('[data-menu="insertUnorderedList"] [data-value="square"]').click();
+    same(editor.getHTML(), '<ul style="list-style-type: square;"><li>Item</li></ul>');
+    editor.destroy();
+    host.remove();
   });
 
   run('textarea initializes, synchronizes, and restores on destroy', () => {

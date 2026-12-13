@@ -61,7 +61,7 @@
     const output = document.querySelector('#output');
     const editor = Texty.create('#editor', {
       value: '<p>Hello <strong>world</strong>. Try the formatting buttons.</p>' +
-        '<ul><li>Bullet list item</li></ul>',
+        '<ul style="list-style-type: square;"><li>Square-bullet item</li></ul>',
       onChange(html) {
         output.value = html;
       }
@@ -72,7 +72,7 @@
     document.querySelector('#sample').addEventListener('click', () => {
       editor.setHTML(
         '<p><em>Italic</em> and <u>underline</u>.</p>' +
-        '<ol><li>First numbered item</li><li>Second numbered item</li></ol>'
+        '<ol style="list-style-type: lower-alpha;"><li>First numbered item</li><li>Second numbered item</li></ol>'
       );
       output.value = editor.getHTML();
     });

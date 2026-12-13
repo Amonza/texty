@@ -5,9 +5,9 @@ Texty is a lightweight rich-text editor for web apps. It uses a browser
 HTML sanitizer. It has no runtime dependencies, no framework, and no build step.
 
 Version 1 supports **bold, italic, underline, bullet lists, and numbered lists**,
-plus paragraph and line-break preservation. It deliberately leaves out links,
-headings, images, tables, embeds, plugins, collaboration, Markdown, and code
-highlighting.
+plus paragraph and line-break preservation. The list controls include a small
+set of bullet and numbering styles. It deliberately leaves out links, headings,
+images, tables, embeds, plugins, collaboration, Markdown, and code highlighting.
 
 ## Files
 
@@ -102,8 +102,10 @@ allowlist sanitizer for host-application use.
 ## Sanitization model
 
 The sanitizer rebuilds content from an allowlist rather than trying to remove
-individual dangerous strings. It copies text and creates fresh elements; it does
-not copy attributes, inline styles, event handlers, or URLs.
+individual dangerous strings. It copies text and creates fresh elements. The
+only attribute it preserves is a validated `style` attribute on `ul`/`ol` with a
+single `list-style-type` declaration from the supported values below. It does
+not copy event handlers, URLs, or arbitrary inline styles.
 
 Allowed output:
 
@@ -120,9 +122,10 @@ Allowed output:
 
 Unsupported inline wrappers are unwrapped while preserving their text. Headings
 and many block containers become paragraphs. Bullet and numbered lists keep
-their `ul`/`ol`/`li` structure; list attributes are discarded. Scripts, styles,
-images, forms, media, frames, SVG, MathML, and other non-text active content are
-removed. Unsupported tags do not retain attributes.
+their `ul`/`ol`/`li` structure; list attributes are discarded except for the
+validated `list-style-type` declaration. Scripts, styles, images, forms, media,
+frames, SVG, MathML, and other non-text active content are removed. Unsupported
+tags do not retain attributes.
 
 Pasted HTML is sanitized before insertion. Plain-text paste is escaped and its
 newlines become `<br>` elements. HTML loaded through `value`, `setHTML`, or the
@@ -131,13 +134,47 @@ textarea path is sanitized as well.
 **This is a client-side convenience, not a server security boundary.** Sanitize
 again on the server before storing or rendering HTML for other users.
 
+## List styles
+
+The list controls are split buttons. The main button toggles a list, and the
+arrow opens a small style menu. This follows the pattern of TinyMCE's List
+Styles (`advlist`) plugin, which adds dropdown list-style choices to the core
+`bullist` and `numlist` controls ([TinyMCE List Styles documentation](https://www.tiny.cloud/docs/tinymce/latest/advlist/)).
+The available choices are:
+
+| List | Styles |
+| --- | --- |
+| Bullet (`ul`) | Default (browser style), Disc, Circle, Square |
+| Numbered (`ol`) | Default (browser style), Decimal, Lower alpha, Lower Greek, Lower Roman, Upper alpha, Upper Roman |
+
+Choosing a style applies an inline `list-style-type` declaration to the list,
+for example:
+
+```html
+<ul style="list-style-type: square;">
+  <li>Square-bullet item</li>
+</ul>
+```
+
+"Default" removes the inline declaration and returns to the browser/host CSS
+style. The sanitizer accepts only the values listed above; other CSS declarations
+or `list-style-type` values are removed. Host applications that require a
+different list style can allow it in their own server-side sanitizer and CSS,
+but Texty will not preserve it in `getHTML()`.
+
+The toolbar icons are inline SVGs, so they add no image or icon-font requests.
+
 ## Toolbar, keyboard, and accessibility
 
 - The toolbar has real buttons with accessible names and `aria-pressed` state.
+- List-style arrows expose `aria-haspopup` and `aria-expanded`; style menus use
+  `menuitemradio` items with the current style checked. Escape closes an open
+  style menu and returns focus to its arrow.
 - The editable region has `role="textbox"`, `aria-multiline="true"`, and a
   configurable accessible label.
 - Focus styles and active button states are visible.
-- Toolbar buttons are at least 44 × 44 CSS pixels.
+- Toolbar buttons, including the list-style arrows, are at least 44 × 44 CSS
+  pixels.
 - Native browser shortcuts remain available: Ctrl/Cmd+B, Ctrl/Cmd+I, Ctrl/Cmd+U,
   Ctrl/Cmd+Z, and Shift+Ctrl/Cmd+Z or Ctrl/Cmd+Y where supported.
 - The bullet-list and numbered-list buttons use the browser's native list
@@ -167,8 +204,9 @@ All visual hooks are CSS classes and custom properties. Override variables on
 }
 ```
 
-Available classes: `.texty`, `.texty__toolbar`, `.texty__button`, and
-`.texty__content`.
+Available classes: `.texty`, `.texty__toolbar`, `.texty__split`,
+`.texty__button`, `.texty__button--menu`, `.texty__menu`, `.texty__menu-item`,
+`.texty__menu-marker`, and `.texty__content`.
 
 ## Browser support
 
@@ -201,9 +239,10 @@ test dependencies.
 
 ## Verification notes
 
-- Automated browser tests: 17 passing in Chrome on Windows.
-- Manual Chrome checks: all five formatting commands, list toggling, real list
-  paste, textarea form submission/reset, and native module loading.
+- Automated browser tests: 21 passing in Chrome on Windows.
+- Manual Chrome checks: all five formatting commands, list toggling, list-style
+  menus (including style reset and type conversion), real list paste, textarea
+  form submission/reset, and native module loading.
 - Layout: a 375px-wide emulated mobile viewport has no horizontal overflow.
 - Browsers/devices actually tested: Chrome on Windows desktop. Edge, Firefox,
   Safari, and real mobile devices have not been verified.
