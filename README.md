@@ -4,10 +4,11 @@ Texty is a lightweight rich-text editor for web apps. It uses a browser
 `contenteditable` surface, a fixed formatting toolbar, and an allowlist-based
 HTML sanitizer. It has no runtime dependencies, no framework, and no build step.
 
-Version 1 supports **bold, italic, underline, bullet lists, and numbered lists**,
-plus paragraph and line-break preservation. The list controls include a small
-set of bullet and numbering styles. It deliberately leaves out links, headings,
-images, tables, embeds, plugins, collaboration, Markdown, and code highlighting.
+Texty supports **bold, italic, underline, bullet lists, numbered lists, links,
+and simple tables**, plus paragraph and line-break preservation. The list
+controls include a small set of bullet and numbering styles. It deliberately
+leaves out headings, images, embeds, plugins, collaboration, Markdown, and code
+highlighting.
 
 ## Files
 
@@ -73,7 +74,7 @@ form submits that value normally.
 The textarea keeps its original value until the first edit. Texty only writes
 its sanitized HTML back once the content changes (and again on the form's
 `submit`), so loading a stored value that uses markup Texty does not support
-(a link, a table) and submitting it unchanged loses nothing. The editor still
+(a heading, a rule) and submitting it unchanged loses nothing. The editor still
 *shows* the sanitized version; check `editor.unsupported` (below) to warn the
 user or keep such a field read-only.
 
@@ -97,27 +98,27 @@ from `editor.onChange(fn)` removes that listener.
 
 | Method | Result |
 | --- | --- |
-| `getHTML()` | Current content as sanitized HTML. |
+| `getHTML()` | Current content as sanitized HTML, without trailing empty paragraphs. |
 | `getText()` | Current plain text. |
 | `setHTML(html)` | Replace content with sanitized HTML and synchronize the textarea. |
 | `focus()` | Focus the editable region. |
 | `onChange(fn)` | Subscribe to sanitized HTML changes; returns an unsubscribe function. |
 | `destroy()` | Remove editor UI/listeners and restore the original textarea/container. |
-| `unsupported` | Property: lower-case tag names in the initial HTML that the sanitizer drops or converts, e.g. `['a', 'table', 'tr', 'td']`. Empty when nothing would be lost. |
+| `unsupported` | Property: lower-case tag names in the initial HTML that the sanitizer drops or converts, e.g. `['h2', 'hr']`. `a` means a link whose address Texty refuses (see below). Empty when nothing would be lost. |
 
 `Texty.sanitize(html)` and the module-exported `sanitize(html)` expose the same
 allowlist sanitizer for host-application use. `Texty.findUnsupported(html)`
 (module export `findUnsupported`) returns the same list as `unsupported` for any
-HTML. Plain wrappers (`span`, `font`, `div`), the `b`/`i` aliases and namespaced
-Word tags such as `o:p` are not reported.
+HTML. Plain wrappers (`span`, `font`, `div`), the `b`/`i` aliases, column
+widths (`colgroup`, `col`) and namespaced Word tags such as `o:p` are not
+reported.
 
 ## Sanitization model
 
 The sanitizer rebuilds content from an allowlist rather than trying to remove
-individual dangerous strings. It copies text and creates fresh elements. The
-only attribute it preserves is a validated `style` attribute on `ul`/`ol` with a
-single `list-style-type` declaration from the supported values below. It does
-not copy event handlers, URLs, or arbitrary inline styles.
+individual dangerous strings. It copies text and creates fresh elements. It
+keeps only the attributes listed below, each validated. It does not copy event
+handlers, classes, or arbitrary inline styles.
 
 Allowed output:
 
@@ -128,24 +129,41 @@ Allowed output:
 | `strong` | Bold (`b` is normalized to `strong`) |
 | `em` | Italic (`i` is normalized to `em`) |
 | `u` | Underline |
-| `ul` | Bullet list |
-| `ol` | Numbered list |
+| `ul`, `ol` | Bullet and numbered list; `style` with one `list-style-type` from the list below |
 | `li` | List item |
+| `a` | Link: `href`, `title`, and `target="_blank"` (which adds `rel="noopener noreferrer"`) |
+| `table`, `caption`, `thead`, `tbody`, `tfoot`, `tr` | Table structure |
+| `th`, `td` | Cells: `colspan`/`rowspan` from 2 to 99; `scope` (`row`, `col`, `rowgroup`, `colgroup`) on `th` |
+
+A link keeps its `href` only if it starts with `http://`, `https://` (with a
+host) or `mailto:`, and contains no whitespace or control characters, which
+can hide a scheme (`java\nscript:`). Any other link (relative, `file:`, `tel:`,
+`javascript:`, `data:`) loses its link but keeps its text. Other `target`
+values are dropped. Link content is inline: blocks inside a link become line
+breaks, and links never nest. These rules match a typical server-side
+allowlist (`http(s)://` or `mailto:`, nothing at or below U+0020), so what the
+editor shows is what such a server keeps.
+
+Tables keep their rows, cells, header row and caption. Rows directly under
+`table` are put in a `tbody`; tables with no cells are dropped. Cells may hold
+paragraphs, lists, links and inline formatting. Table and cell attributes
+other than those above (`border`, `width`, `style`, `class`) are dropped, so
+tables take the host's styling.
 
 Unsupported inline wrappers are unwrapped while preserving their text. Headings
 and many block containers become paragraphs. A container (`div`, `blockquote`,
-`section` and similar) that holds blocks such as paragraphs or lists is
-unwrapped instead, so its lists survive; this matters because browsers wrap a
-new line in a `div`, and Chrome puts a list started on that line inside it.
-Table rows become paragraphs, with a space between cells. Bullet and numbered lists keep
-their `ul`/`ol`/`li` structure; list attributes are discarded except for the
-validated `list-style-type` declaration. Scripts, styles, images, forms, media,
+`section` and similar) that holds blocks such as paragraphs, lists or tables is
+unwrapped instead, so they survive; this matters because browsers wrap a new
+line in a `div`, and Chrome puts a list started on that line inside it. A table
+that ends up inside a paragraph (one inside a link) is flattened: rows become
+line breaks, with a space between cells. Scripts, styles, images, forms, media,
 frames, SVG, MathML, and other non-text active content are removed. Unsupported
 tags do not retain attributes.
 
-Pasted HTML is sanitized before insertion. Plain-text paste is escaped and its
-newlines become `<br>` elements. HTML loaded through `value`, `setHTML`, or the
-textarea path is sanitized as well.
+Pasted HTML is sanitized before insertion, so a table copied from a spreadsheet
+or email stays a table. Plain-text paste is escaped, its newlines become `<br>`
+elements, and web addresses in it become links. HTML loaded through `value`,
+`setHTML`, or the textarea path is sanitized as well.
 
 **This is a client-side convenience, not a server security boundary.** Sanitize
 again on the server before storing or rendering HTML for other users.
@@ -180,6 +198,39 @@ but Texty will not preserve it in `getHTML()`.
 
 The toolbar icons are inline SVGs, so they add no image or icon-font requests.
 
+## Links
+
+The link button (or Ctrl/Cmd+K) opens a panel with the address, the text to
+show, and an "Open in a new window" option.
+
+- With text selected, Save links that text. With only a caret, Save inserts a
+  link showing the typed text (or the address).
+- An address typed without a scheme gets one: `www.example.com/x` becomes
+  `https://www.example.com/x`, and `parts@example.com` becomes
+  `mailto:parts@example.com`. Anything Texty would not keep (see the
+  sanitization model) is refused with a message, and the panel stays open.
+- With the caret in a link, the panel edits it, and "Remove link" unlinks it.
+- Typing a space or Enter after a web address (`https://…` or `www.…`) links it;
+  trailing sentence punctuation stays outside the link.
+
+## Tables
+
+The table button opens a panel. Outside a table it inserts one: choose rows
+(1–20), columns (1–8), and whether to add a header row (`thead` with
+`th scope="col"`). An empty paragraph follows a new table so typing can carry
+on below it. Inside a table the panel offers: row above or below, column left
+or right, delete row, delete column, header row on/off, and delete table.
+Deleting the last row or column deletes the table.
+
+Tab moves to the next cell and Shift+Tab to the previous one; Tab in the last
+cell adds a row. Outside a table, and from the first cell with Shift+Tab, the
+keys move focus as usual. Table changes go through the browser's editing
+commands, so Ctrl/Cmd+Z undoes them. Column changes work cell by cell within
+each row: merged cells (`colspan`) from pasted tables are not split.
+
+A table that ends the content always has an empty paragraph after it, so the
+caret can be put below it. `getHTML()` leaves trailing empty paragraphs out.
+
 ## Toolbar, keyboard, and accessibility
 
 - The toolbar has real buttons with accessible names and `aria-pressed` state.
@@ -195,9 +246,19 @@ The toolbar icons are inline SVGs, so they add no image or icon-font requests.
   Ctrl/Cmd+Z, and Shift+Ctrl/Cmd+Z or Ctrl/Cmd+Y where supported.
 - The bullet-list and numbered-list buttons use the browser's native list
   commands. Texty does not define its own list shortcuts.
+- Bold, italic and underline show as pressed when the selection is inside the
+  matching tag, not when it merely looks bold or underlined (a link, a header
+  cell).
+- The link and table buttons expose `aria-haspopup="dialog"` and
+  `aria-expanded`; their panels are `role="dialog"` with labelled fields.
+  Escape closes a panel and returns to the text. Enter in a panel field
+  applies the panel and never submits the surrounding form. Panel fields have
+  no `name` and no validation constraints, so they are never submitted and
+  never block the form's submit.
+- Ctrl/Cmd+K opens the link panel. Tab and Shift+Tab move between table cells.
 
-Texty intentionally does not override native selection, clipboard, spellcheck,
-or undo behavior.
+Texty does not override native selection, clipboard (beyond sanitizing paste),
+spellcheck, or undo behavior.
 
 ## Styling
 
@@ -221,8 +282,17 @@ All visual hooks are CSS classes and custom properties. Override variables on
 ```
 
 Available classes: `.texty`, `.texty__toolbar`, `.texty__split`,
-`.texty__button`, `.texty__button--menu`, `.texty__menu`, `.texty__menu-item`,
-`.texty__menu-marker`, and `.texty__content`.
+`.texty__group`, `.texty__button`, `.texty__button--menu`,
+`.texty__button--current` (link or table button while the caret is in one),
+`.texty__menu`, `.texty__menu-item`, `.texty__menu-marker`, `.texty__panel`,
+`.texty__panel-section`, `.texty__field`, `.texty__input`, `.texty__check`,
+`.texty__error`, `.texty__actions`, `.texty__action`, `.texty__grid`,
+`.texty__row`, and `.texty__content`.
+
+Tables are drawn with `--texty-border` cell borders and a `--texty-toolbar-bg`
+header row; links use `--texty-focus`. These styles apply inside the editor
+only, so give tables and links matching styles wherever the saved HTML is
+shown.
 
 ## Browser support
 
@@ -255,7 +325,12 @@ test dependencies.
 
 ## Verification notes
 
-- Automated browser tests: 27 passing in Chrome on Windows.
+- Automated browser tests: 54 passing in Chrome on Windows.
+- Manual Chrome checks with real typing and clicks: typing a space after
+  `www.…` links it; inserting a table from the panel, filling it with Tab,
+  adding a row with Tab in the last cell and undoing it with Ctrl+Z; linking
+  selected text from the panel at a 375px-wide emulated viewport (the panel
+  fits).
 - Manual Chrome check: typing a line, pressing Enter and starting a numbered
   list submits the list (Chrome wraps it in a `div`); a stored link, heading
   and table in a textarea are left unchanged when the form is submitted unedited.
@@ -268,9 +343,10 @@ test dependencies.
 
 Unavailable browsers must not be inferred from Chromium device emulation.
 
-## V1 non-goals
+## Non-goals
 
-Links, headings, images, tables, media embeds, plugin APIs,
-collaboration, Markdown, source-code editing, syntax highlighting, and framework
-wrappers are intentionally excluded. Add them only after the small core is
-verified, rather than turning V1 into a second TinyMCE.
+Headings, images, media embeds, plugin APIs, collaboration, Markdown,
+source-code editing, syntax highlighting, framework wrappers, and advanced table
+editing (merging or splitting cells, column widths, cell styling) are
+intentionally excluded. Add them only after the small core is verified, rather
+than turning Texty into a second TinyMCE.
